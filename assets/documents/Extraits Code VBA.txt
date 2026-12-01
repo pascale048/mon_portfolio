@@ -1,0 +1,141 @@
+==========================================================
+MACRO D'ARCHIVAGE MENSUEL (VBA) - EXTRAITS COMMENTÉS
+==========================================================
+
+Principe : on ne vide jamais le tableau de bord avant d'avoir
+créé ET vérifié l'archive.
+
+----------------------------------------------------------
+EXTRAIT 1 : CONTRÔLES PRÉALABLES
+Rôle : vérifier les saisies et protéger les archives existantes.
+----------------------------------------------------------
+
+dossierRacine = "C:\Archives\Plannings\"
+
+'--- Le mois doit être renseigné ---
+moisTexte = Trim(wsTB.Range("C2").Value)
+If moisTexte = "" Then
+    MsgBox "Le mois n'est pas renseigné dans la cellule C2." & _
+           vbCrLf & vbCrLf & "L'archivage est annulé.", _
+           vbCritical, "Mois non renseigné"
+    Exit Sub
+End If
+
+'--- L'année doit être renseignée et numérique ---
+annee = Trim(wsTB.Range("C3").Value)
+If annee = "" Or Not IsNumeric(annee) Then
+    MsgBox "L'année renseignée dans la cellule C3 est invalide." & _
+           vbCrLf & vbCrLf & "L'archivage est annulé.", _
+           vbCritical, "Année invalide"
+    Exit Sub
+End If
+
+'--- Le mois doit être reconnu comme une date valide ---
+On Error GoTo MoisInvalide
+moisDate = DateValue("01 " & moisTexte)
+On Error GoTo GestionErreur
+
+'--- Le dossier de destination doit exister ---
+If Dir(dossierExport, vbDirectory) = "" Then
+    MsgBox "Le dossier d'archives du mois n'existe pas." & _
+           vbCrLf & vbCrLf & "L'archivage est annulé.", _
+           vbCritical, "Dossier d'archives introuvable"
+    Exit Sub
+End If
+
+'--- L'archive ne doit pas déjà exister (pas d'écrasement) ---
+If FichierExiste(fichierArchive) Then
+    MsgBox "Le classeur d'archive existe déjà." & _
+           vbCrLf & vbCrLf & "L'archivage est annulé afin de ne pas " & _
+           "écraser une archive existante.", _
+           vbExclamation, "Archive déjà existante"
+    Exit Sub
+End If
+
+
+----------------------------------------------------------
+EXTRAIT 2 : FIGER LA COPIE (archive en valeurs uniquement)
+Rôle : convertir les formules en valeurs et retirer les
+validations pour que l'archive soit indépendante du classeur.
+----------------------------------------------------------
+
+wsTB.Copy Before:=wbTemp.Sheets(1)
+Set newSheetTB = wbTemp.Sheets(1)
+
+newSheetTB.UsedRange.Value = newSheetTB.UsedRange.Value
+newSheetTB.Cells.Validation.Delete
+
+
+----------------------------------------------------------
+EXTRAIT 3 : VÉRIFICATION DE L'ARCHIVE
+Rôle : rouvrir le fichier créé en lecture seule et contrôler
+sa structure avant toute suppression de données.
+----------------------------------------------------------
+
+Dim wbVerification As Workbook
+Dim archiveValide As Boolean
+
+archiveValide = False
+
+Set wbVerification = Workbooks.Open( _
+    Filename:=fichierArchive, _
+    ReadOnly:=True)
+
+If wbVerification.Sheets.Count = 3 Then
+    If wbVerification.Sheets(1).Name = "Tableau de bord" _
+       And wbVerification.Sheets(2).Name = "Récap hebdomadaire" _
+       And wbVerification.Sheets(3).Name = "Récap mensuel" Then
+        archiveValide = True
+    End If
+End If
+
+wbVerification.Close SaveChanges:=False
+Set wbVerification = Nothing
+
+If Not archiveValide Then
+    MsgBox "L'archive a bien été créée, mais sa structure est " & _
+           "incorrecte." & vbCrLf & vbCrLf & _
+           "Le Tableau de bord ne sera pas nettoyé.", _
+           vbCritical, "Archive incorrecte"
+    GoTo FinArchivage
+End If
+
+
+----------------------------------------------------------
+EXTRAIT 4 : NETTOYAGE CONDITIONNEL ET GESTION D'ERREUR
+Rôle : le tableau de bord n'est vidé qu'une fois l'archive
+validée. En cas d'erreur, rien n'est effacé et l'application
+est remise en état.
+----------------------------------------------------------
+
+'--- Nettoyage (uniquement si tout s'est bien passé) ---
+Call ArchiverEmployesAnnuel
+
+wsTB.Unprotect Password:=MOT_DE_PASSE
+wsTB.Range("G9:EP51").SpecialCells(xlCellTypeConstants).ClearContents
+wsTB.Range("C2").ClearContents
+ViderSaisie
+wsTB.Protect Password:=MOT_DE_PASSE, UserInterfaceOnly:=True
+
+FinArchivage:
+    Application.EnableEvents = True
+    Application.DisplayAlerts = True
+    Exit Sub
+
+'--- Gestion des erreurs ---
+GestionErreur:
+    errDescription = Err.Description
+
+    Application.EnableEvents = True
+    Application.DisplayAlerts = True
+
+    On Error Resume Next
+    If Not wbTemp Is Nothing Then wbTemp.Close SaveChanges:=False
+    If Not wbVerification Is Nothing Then wbVerification.Close SaveChanges:=False
+    wsTB.Protect Password:=MOT_DE_PASSE, UserInterfaceOnly:=True
+    On Error GoTo 0
+
+    MsgBox "Une erreur est survenue pendant l'archivage :" & _
+           vbCrLf & vbCrLf & errDescription & vbCrLf & vbCrLf & _
+           "Le Tableau de bord n'a pas été nettoyé.", _
+           vbCritical, "Erreur d'archivage"

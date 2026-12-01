@@ -1,0 +1,41 @@
+let
+    Source = Folder.Files("C:\Dossier\2026"),
+    Param = ParamDate,
+    FileName = Param[FileName],
+    FilterFile = Table.SelectRows(Source, each [Name] = FileName),
+    FileExists = Table.RowCount(FilterFile) > 0,
+
+    Result =
+        if not FileExists then
+            #table(
+                {"Produits", "Emballage", "Film", "Poids", "Etiquette", "Lot N°", "Index"},
+                {}
+            )
+        else
+            let
+                Content = FilterFile{0}[Content],
+                ExcelData = Excel.Workbook(Content, null, true),
+                Feuille = ExcelData{[Name="Feuille fabrication", Kind="Sheet"]}[Data],
+                Skip8 = Table.Skip(Feuille, 8),
+                Promoted = Table.PromoteHeaders(Skip8, [PromoteAllScalars=true]),
+                Filtered = Table.SelectRows(Promoted, each [#"1"] = 1),
+
+                Renamed = Table.RenameColumns(Filtered,{
+                    {"Column7", "Produits"},
+                    {"Column9", "Emballage"},
+                    {"Column10", "Film"},
+                    {"Column11", "Poids"},
+                    {"Column12", "Etiquette"},
+                    {"Column13", "Lot N°"}
+                }, MissingField.Ignore),
+
+                AddIndex = Table.AddIndexColumn(Renamed, "Index", 1, 1, Int64.Type),
+
+                Final = Table.SelectColumns(AddIndex,
+                    {"Produits", "Emballage", "Film", "Poids", "Etiquette", "Lot N°", "Index"},
+                    MissingField.UseNull
+                )
+            in
+                Final
+in
+    Result

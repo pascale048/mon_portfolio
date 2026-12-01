@@ -1,0 +1,60 @@
+Sub Archiver_Produits_Avec_Date()
+
+    Dim wsSrc As Worksheet
+    Dim wsDst As Worksheet
+    Dim col As Long
+    Dim lastRow As Long
+    Dim i As Long
+    Dim dataArr As Variant
+    Dim cell As Range
+    Dim tempArr() As Variant
+    Dim pwd As String
+
+    ' --- RÉCUPÉRATION DU MOT DE PASSE STOCKÉ DANS UN NOM DÉFINI ---
+    pwd = Evaluate("mdp_archivage")
+    pwd = Replace(pwd, """", "")
+
+    Set wsSrc = Worksheets("Feuille1")
+    Set wsDst = Worksheets("archive")
+
+    ' --- DÉPROTÉGER LES FEUILLES ---
+    wsSrc.Unprotect Password:=pwd
+    wsDst.Unprotect Password:=pwd
+
+    ' --- ARCHIVAGE PAR PRODUIT (1 colonne = 1 ligne) ---
+    For col = 2 To 7   ' Colonnes B à G
+
+        If Trim(wsSrc.Cells(4, col).Value) <> "" Then
+
+            lastRow = wsDst.Cells(wsDst.Rows.Count, "A").End(xlUp).Row + 1
+
+            wsDst.Cells(lastRow, 1).Value = Date
+
+            dataArr = wsSrc.Range(wsSrc.Cells(4, col), wsSrc.Cells(91, col)).Value
+
+            ReDim tempArr(1 To UBound(dataArr, 1), 1 To 1)
+            For i = 1 To UBound(dataArr, 1)
+                tempArr(i, 1) = dataArr(i, 1)
+            Next i
+
+            wsDst.Cells(lastRow, 2).Resize(1, UBound(tempArr, 1)).Value = _
+                Application.WorksheetFunction.Transpose(tempArr)
+
+        End If
+
+    Next col
+
+    ' --- NETTOYAGE DES DONNÉES SUR FEUILLE1 ---
+    For Each cell In wsSrc.Range("B4:G91")
+        If Not cell.HasFormula Then
+            cell.ClearContents
+        End If
+    Next cell
+
+    ' --- REPROTÉGER LES FEUILLES ---
+    wsSrc.Protect Password:=pwd, UserInterfaceOnly:=True
+    wsDst.Protect Password:=pwd, UserInterfaceOnly:=True
+
+    MsgBox "Archivage terminé. Les valeurs ont été copiées, les formules et listes conservées.", vbInformation
+
+End Sub
